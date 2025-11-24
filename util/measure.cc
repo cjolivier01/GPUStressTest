@@ -235,29 +235,35 @@ void printGemmSOL(int mathMode, double computeSeconds, int iterations, int m, in
     printf("Calculation Failure: Device Query Failure");
     return;
   }
+  int clockRateKHz = 0;
+  if (cudaDeviceGetAttribute(&clockRateKHz, cudaDevAttrClockRate, device_id) != cudaSuccess) {
+    printf("Calculation Failure: Unable to query device clock rate");
+    return;
+  }
 
   // Set theoretical throughput to 0 at first (will be set later based on architecture)
   double theoryThroughput = 0;
+  const double clockRateHz = static_cast<double>(clockRateKHz) * 1e3;
 
-  assert((prop.major == 3) || (prop.major == 5) || (prop.major == 6) || (prop.major == 7) || (prop.major == 8));
-  if(prop.major == 8) {
-    theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+  assert((prop.major == 3) || (prop.major == 5) || (prop.major == 6) || (prop.major == 7) || (prop.major == 8) || (prop.major == 9));
+  if(prop.major == 9 || prop.major == 8) {
+    theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * clockRateHz;
   } else if(prop.major == 7) {
-    theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+    theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * clockRateHz;
   } else if(prop.major == 6) { // On Pascal, we have 64 or 128 FMAs per SM per clock
     if(prop.minor == 0) { // SM60 GP100
-      theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+      theoryThroughput = 2 * 64  * (double)prop.multiProcessorCount * clockRateHz;
     } else { // SM61+ GP102+
-      theoryThroughput = 2 * 128 * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+      theoryThroughput = 2 * 128 * (double)prop.multiProcessorCount * clockRateHz;
     }
   }
   // If Maxwell, we can compute 128FMAs per SM per clock
   else if(prop.major > 3){
-    theoryThroughput = 2 * 128 * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+    theoryThroughput = 2 * 128 * (double)prop.multiProcessorCount * clockRateHz;
   }
   // If Kepler, we can compute 192FMAs per SM per clock
   else{
-    theoryThroughput = 2 * 192 * (double)prop.multiProcessorCount * (double)prop.clockRate*1e3;
+    theoryThroughput = 2 * 192 * (double)prop.multiProcessorCount * clockRateHz;
   }
   // Correct for non-sgemm flops count, depending om the architecture
   theoryThroughput *= coefGemmSOL<T_MATH>(mathMode, prop.major, prop.minor, algorithm);
@@ -276,6 +282,5 @@ template void printGemmSOL<int>(int mathMode, double computeSeconds, int iterati
 template void printGemmSOL<int8_t>(int mathMode, double computeSeconds, int iterations, int m, int n, int k, int algorithm);
 template void printGemmSOL<cuComplex>(int mathMode, double computeSeconds, int iterations, int m, int n, int k, int algorithm);
 template void printGemmSOL<cuDoubleComplex>(int mathMode, double computeSeconds, int iterations, int m, int n, int k, int algorithm);
-
 
 

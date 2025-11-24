@@ -24,17 +24,33 @@ endif()
 
 set(FLAGS "")
 set(CMAKE_CUDA_FLAGS "" CACHE STRING "" FORCE)
-# Note that cmake will insert semicolons between these item automatically...
-set(SM_LIST_IN "70,75,80,90" CACHE STRING "Please input compute capability")
+# Note that cmake will insert semicolons between these items automatically...
+# CUDA 13 drops support for some older architectures (e.g. sm70); keep the
+# default list aligned with supported GPUs. Users can still override via
+# -DSM_LIST_IN.
+set(SM_LIST_IN "80,86,89,90" CACHE STRING "Please input compute capability")
 MARK_AS_ADVANCED(SM_LIST)
-string(REPLACE "\," "\ " DISPLAY_SMS_LIST ${SM_LIST_IN})
 string(REPLACE "\," "\;" SM_LIST ${SM_LIST_IN})
 
-message("SMS_LIST:" ${SMS_LIST})
-foreach(SM ${SMS_LIST})
+set(SUPPORTED_SM_LIST "")
+foreach(SM ${SM_LIST})
+    if (SM LESS 80)
+        message(WARNING "Requested unsupported architecture compute_${SM} for CUDA 13+, dropping it")
+    else()
+        list(APPEND SUPPORTED_SM_LIST ${SM})
+    endif()
+endforeach()
+if (NOT SUPPORTED_SM_LIST)
+    message(STATUS "No supported SMs left after filtering; defaulting to 80,86,89,90")
+    set(SUPPORTED_SM_LIST 80 86 89 90)
+endif()
+string(REPLACE "\;" " " DISPLAY_SMS_LIST "${SUPPORTED_SM_LIST}")
+message("SMS_LIST: ${DISPLAY_SMS_LIST}")
+foreach(SM ${SUPPORTED_SM_LIST})
     string(APPEND CMAKE_CUDA_FLAGS " -gencode arch=compute_${SM},code=sm_${SM}")
-endforeach(SM)
-message("-- GPU SM = " ${DISPLAY_SMS_LIST})
+endforeach()
+set(SM_LIST "${SUPPORTED_SM_LIST}")
+message("-- GPU SM = ${DISPLAY_SMS_LIST}")
 message("-- CMAKE_CUDA_FLAGS = " ${CMAKE_CUDA_FLAGS})
 
 if(${CMAKE_BUILD_TYPE} MATCHES Debug)
@@ -100,8 +116,5 @@ LIST(APPEND SRC_FILES
     )
 
 add_executable(gst main.cu ${SRC_FILES})
-set_target_properties(gst PROPERTIES CUDA_ARCHITECTURES ${SM_LIST})
+set_property(TARGET gst PROPERTY CUDA_ARCHITECTURES "${SM_LIST}")
 target_link_libraries(gst cublas cublasLt)
-
-
-
